@@ -76,6 +76,38 @@ static bool parse_sony_adc(struct lk2nd_panel *p, const char *adc)
 	}
 }
 
+/*
+ * Remove all parameters starting with prefix from the cmdline of the
+ * original bootloader, so that they are not passed on to the next stage.
+ */
+static void strip_arg(char *cmdline, const char *prefix)
+{
+	size_t len = strlen(prefix);
+	char *src = cmdline, *dst = cmdline;
+
+	while (*src) {
+		char *end = strchr(src, ' ');
+		size_t arg_len = end ? (size_t)(end - src) : strlen(src);
+
+		if (arg_len == 0 || (arg_len >= len && strncmp(src, prefix, len) == 0)) {
+			/* Drop this parameter and the space after it */
+			src += arg_len;
+			if (*src == ' ')
+				src++;
+			continue;
+		}
+
+		if (dst != cmdline)
+			*dst++ = ' ';
+		memmove(dst, src, arg_len);
+		dst += arg_len;
+		src += arg_len;
+		if (*src == ' ')
+			src++;
+	}
+	*dst = '\0';
+}
+
 void lk2nd_device2nd_parse_cmdline(void)
 {
 	char *arg, *saveptr;
@@ -102,6 +134,12 @@ void lk2nd_device2nd_parse_cmdline(void)
 		}
 	}
 	free(args);
+
+	/*
+	 * Stock bootloaders may set a console loglevel (e.g. Samsung adds
+	 * loglevel=4), which would override the one chosen by the next stage.
+	 */
+	strip_arg((char *)lk2nd_dev.cmdline, "loglevel=");
 
 	if (panel && !parse_panel(&lk2nd_dev.panel, (char *)panel))
 		dprintf(CRITICAL, "Failed to parse panel parameter: %s\n", panel);
